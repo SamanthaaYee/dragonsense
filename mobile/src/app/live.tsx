@@ -9,15 +9,24 @@ import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
 import { connectRelay } from '@/telemetry/connectRelay';
-import { formatCapture, type ReceivedTelemetry } from '@/telemetry/relayStream';
+import { formatCapture } from '@/telemetry/relayStream';
 import type { FootPeakTelemetry, StatsTelemetry } from '@/telemetry/types';
+import {
+  applyTelemetryBatch,
+  captureFileName,
+  completeSaveAttempt,
+  createCaptureId,
+  enqueueCaptures,
+  releaseActiveCapture,
+  type OpenCapture,
+} from '@/telemetry/workoutCapture';
 
-type Capture = { startedAt: number; rows: ReceivedTelemetry[] };
-type CaptureStatus = 'idle' | 'recording' | 'saving' | 'retry';
+type CapturePhase = 'idle' | 'recording' | 'saving' | 'retry';
 
-async function writeCapture(capture: Capture) {
-  const stamp = new Date(capture.startedAt).toISOString().replace(/[:.]/g, '-');
-  const file = new File(Paths.document, `dragonsense-live-${stamp}.ndjson`);
+async function writeCapture(capture: OpenCapture) {
+  // The file name includes the capture id, so replacing a partial write of this
+  // workout cannot replace a different workout.
+  const file = new File(Paths.document, captureFileName(capture));
   file.create({ overwrite: true });
   await file.write(formatCapture(capture.rows));
   return file;
@@ -52,42 +61,100 @@ export default function LiveTestScreen() {
   const [link, setLink] = useState<'idle' | 'connecting' | 'connected' | 'closing'>('idle');
   const [stats, setStats] = useState<StatsTelemetry>();
   const [peak, setPeak] = useState<FootPeakTelemetry['loads']>(null);
-  const [captureStatus, setCaptureStatus] = useState<CaptureStatus>('idle');
+  const [capturePhase, setCapturePhase] = useState<CapturePhase>('idle');
+  const [captureLabel, setCaptureLabel] = useState('Recording starts when START is pressed on the monitor.');
   const [samples, setSamples] = useState(0);
+  const [pendingSaves, setPendingSaves] = useState(0);
+  const [savingNow, setSavingNow] = useState(false);
   const [savedFile, setSavedFile] = useState<File>();
   const [fileError, setFileError] = useState('');
   const connection = useRef<ReturnType<typeof connectRelay> | null>(null);
-  const recording = useRef<Capture | null>(null);
-  const pendingSave = useRef<Capture | null>(null);
-  const saving = useRef(false);
+  const recording = useRef<OpenCapture | null>(null);
+  const saveQueue = useRef<OpenCapture[]>([]);
+  const draining = useRef(false);
+  const unmounted = useRef(false);
+
+  function flushPendingWrites() {
+    if (!unmounted.current || draining.current) return;
+    const pending = saveQueue.current;
+    if (pending.length === 0) return;
+    saveQueue.current = [];
+    for (const capture of pending) void writeCapture(capture).catch(console.error);
+  }
 
   useEffect(() => () => {
+    unmounted.current = true;
     void connection.current?.close().catch(() => undefined);
-    const unsaved = recording.current ?? pendingSave.current;
-    if (unsaved && !saving.current) void writeCapture(unsaved).catch(console.error);
+    const released = releaseActiveCapture(recording.current);
+    recording.current = null;
+    if (released.finished.length > 0) {
+      saveQueue.current = enqueueCaptures(saveQueue.current, released.finished);
+    }
+    flushPendingWrites();
   }, []);
 
   const canUseBluetooth = (Platform.OS === 'ios' || Platform.OS === 'android') &&
     Constants.executionEnvironment !== ExecutionEnvironment.StoreClient;
 
-  async function saveCapture() {
-    const capture = recording.current ?? pendingSave.current;
-    if (!capture || saving.current) return;
-    recording.current = null;
-    pendingSave.current = capture;
-    saving.current = true;
-    setCaptureStatus('saving');
-    setFileError('');
+  async function drainSaves() {
+    if (draining.current) return;
+    draining.current = true;
+    if (!unmounted.current) setSavingNow(true);
     try {
-      setSavedFile(await writeCapture(capture));
-      pendingSave.current = null;
-      setCaptureStatus('idle');
-    } catch (error) {
-      setFileError(error instanceof Error ? error.message : 'Could not save the capture.');
-      setCaptureStatus('retry');
+      while (saveQueue.current.length > 0) {
+        const capture = saveQueue.current[0];
+        if (!unmounted.current && !recording.current) {
+          setCapturePhase('saving');
+          setCaptureLabel('Saving workout…');
+        }
+        try {
+          const file = await writeCapture(capture);
+          const settled = completeSaveAttempt(saveQueue.current, true);
+          saveQueue.current = settled.pending;
+          if (unmounted.current) continue;
+          setSavedFile(file);
+          setFileError('');
+          setPendingSaves(saveQueue.current.length);
+          if (!recording.current && saveQueue.current.length === 0) {
+            setCapturePhase('idle');
+            setCaptureLabel('Workout saved.');
+          }
+        } catch (error) {
+          saveQueue.current = completeSaveAttempt(saveQueue.current, false).pending;
+          if (!unmounted.current) {
+            setFileError(error instanceof Error ? error.message : 'Could not save the workout.');
+            setPendingSaves(saveQueue.current.length);
+            if (recording.current) {
+              setCapturePhase('recording');
+            } else {
+              setCapturePhase('retry');
+              setCaptureLabel('Could not save the workout.');
+            }
+          }
+          return;
+        }
+      }
     } finally {
-      saving.current = false;
+      draining.current = false;
+      if (!unmounted.current) setSavingNow(false);
+      flushPendingWrites();
     }
+  }
+
+  function queueFinished(finished: OpenCapture[]) {
+    if (finished.length === 0) return;
+    saveQueue.current = enqueueCaptures(saveQueue.current, finished);
+    if (unmounted.current) {
+      flushPendingWrites();
+      return;
+    }
+    setSamples(finished[finished.length - 1].rows.length);
+    setPendingSaves(saveQueue.current.length);
+    if (!recording.current) {
+      setCapturePhase('saving');
+      setCaptureLabel('Saving workout…');
+    }
+    void drainSaves();
   }
 
   async function disconnect(message = 'Disconnected.') {
@@ -97,7 +164,9 @@ export default function LiveTestScreen() {
     setStatus(message);
     setStats(undefined);
     setPeak(null);
-    if (recording.current) void saveCapture();
+    const released = releaseActiveCapture(recording.current);
+    recording.current = null;
+    queueFinished(released.finished);
     try {
       await active.close();
     } catch (error) {
@@ -125,22 +194,16 @@ export default function LiveTestScreen() {
             setPeak(message.loads);
           }
         }
-        const capture = recording.current;
-        if (capture) {
-          capture.rows.push(...records);
-          setSamples(capture.rows.length);
+        const result = applyTelemetryBatch(recording.current, records, createCaptureId);
+        recording.current = result.active;
+        if (result.active) {
+          setSamples(result.active.rows.length);
+          setCapturePhase('recording');
+          setCaptureLabel('Recording workout from the monitor.');
         }
+        queueFinished(result.finished);
       },
     });
-  }
-
-  function startCapture() {
-    if (recording.current || pendingSave.current) return;
-    recording.current = { startedAt: Date.now(), rows: [] };
-    setSamples(0);
-    setSavedFile(undefined);
-    setFileError('');
-    setCaptureStatus('recording');
   }
 
   async function shareCapture() {
@@ -153,6 +216,8 @@ export default function LiveTestScreen() {
     }
   }
 
+  const retryLabel = pendingSaves > 1 ? `Retry saving ${pendingSaves} workouts` : 'Retry saving workout';
+
   return (
     <ThemedView style={styles.fill}>
       <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
@@ -161,6 +226,9 @@ export default function LiveTestScreen() {
           <ThemedText themeColor="textSecondary">
             {canUseBluetooth ? status : 'Open DragonSense in a native development build to test Bluetooth.'}
           </ThemedText>
+          {canUseBluetooth && (
+            <ThemedText themeColor="textSecondary">{captureLabel}</ThemedText>
+          )}
           {canUseBluetooth && (
             <Action
               label={link === 'idle' ? 'Connect to Freenove' : link === 'connecting' ? 'Cancel connection' : 'Disconnect'}
@@ -184,14 +252,15 @@ export default function LiveTestScreen() {
 
           {canUseBluetooth && (
             <>
-              {captureStatus === 'idle' && <Action label="Start capture" onPress={startCapture} disabled={link !== 'connected'} />}
-              {captureStatus === 'recording' && <Action label="Stop and save capture" onPress={() => void saveCapture()} />}
-              {captureStatus === 'retry' && <Action label="Retry saving capture" onPress={() => void saveCapture()} />}
-              {captureStatus === 'saving' && <ThemedText>Saving capture…</ThemedText>}
-              {(captureStatus === 'recording' || savedFile) && (
+              {(capturePhase === 'recording' || savedFile) && (
                 <ThemedText themeColor="textSecondary">{samples} messages captured</ThemedText>
               )}
-              {savedFile && <Action label="Share saved capture" onPress={() => void shareCapture()} />}
+              {pendingSaves > 0 && !savingNow && (
+                <Action label={retryLabel} onPress={() => void drainSaves()} />
+              )}
+              {savedFile && (
+                <Action label="Share saved capture" onPress={() => void shareCapture()} />
+              )}
               {fileError !== '' && <ThemedText>{fileError}</ThemedText>}
             </>
           )}
