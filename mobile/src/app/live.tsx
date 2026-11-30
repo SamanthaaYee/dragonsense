@@ -23,6 +23,7 @@ import {
   type OpenCapture,
 } from '@/telemetry/workoutCapture';
 import { WorkoutVideoSync } from '@/telemetry/syncWorkoutVideo';
+import { DevPoseVideoTest } from '@/dev/DevPoseVideoTest';
 import { getPoseDetection } from '../../modules/pose-landmarker/src/index.ts';
 import { createWorkoutPoseCoordinator } from '@/pose/workoutPoseCoordinator';
 import { writeWorkoutMetadata } from '@/pose/writeWorkoutMetadata';
@@ -312,6 +313,7 @@ export default function LiveTestScreen() {
               {poseNote !== '' && <ThemedText themeColor="textSecondary">{poseNote}</ThemedText>}
             </>
           )}
+          {__DEV__ && <DevPoseVideoTest />}
         </ScrollView>
       </SafeAreaView>
     </ThemedView>
