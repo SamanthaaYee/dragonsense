@@ -31,12 +31,13 @@ describe('video recording registry', () => {
     await assertRejects(() => startVideoRecording());
     let started = 0;
     const unregister = registerVideoRecording({
-      start: async () => {
+      start: async (workoutId) => {
         started += 1;
+        assert.equal(workoutId, 'workout-1');
       },
       stop: async () => saved,
     });
-    await startVideoRecording();
+    await startVideoRecording('workout-1');
     assert.equal(started, 1);
     assert.equal(await stopVideoRecording(), saved);
     unregister();

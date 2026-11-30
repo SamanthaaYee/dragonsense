@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { isVideoRecorderReady, startVideoRecording, stopVideoRecording, subscribeVideoRecorder } from '@/camera/videoRecordingRegistry';
 import { RearCameraPreview } from '@/components/rear-camera-preview';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
@@ -21,6 +22,7 @@ import {
   releaseActiveCapture,
   type OpenCapture,
 } from '@/telemetry/workoutCapture';
+import { WorkoutVideoSync } from '@/telemetry/syncWorkoutVideo';
 
 type CapturePhase = 'idle' | 'recording' | 'saving' | 'retry';
 
@@ -71,6 +73,11 @@ export default function LiveTestScreen() {
   const [fileError, setFileError] = useState('');
   const connection = useRef<ReturnType<typeof connectRelay> | null>(null);
   const recording = useRef<OpenCapture | null>(null);
+  const videoSync = useRef(new WorkoutVideoSync({
+    isReady: isVideoRecorderReady,
+    start: startVideoRecording,
+    stop: () => stopVideoRecording(),
+  }));
   const saveQueue = useRef<OpenCapture[]>([]);
   const draining = useRef(false);
   const unmounted = useRef(false);
@@ -82,6 +89,8 @@ export default function LiveTestScreen() {
     saveQueue.current = [];
     for (const capture of pending) void writeCapture(capture).catch(console.error);
   }
+
+  useEffect(() => subscribeVideoRecorder(() => videoSync.current.onRecorderReady()), []);
 
   useEffect(() => () => {
     unmounted.current = true;
@@ -195,8 +204,10 @@ export default function LiveTestScreen() {
             setPeak(message.loads);
           }
         }
-        const result = applyTelemetryBatch(recording.current, records, createCaptureId);
+        const previousCapture = recording.current;
+        const result = applyTelemetryBatch(previousCapture, records, createCaptureId);
         recording.current = result.active;
+        videoSync.current.onTelemetry(previousCapture, result);
         if (result.active) {
           setSamples(result.active.rows.length);
           setCapturePhase('recording');

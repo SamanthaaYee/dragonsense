@@ -76,13 +76,13 @@ export class VideoRecordingController {
     return () => this.listeners.delete(listener);
   }
 
-  async start(): Promise<void> {
+  async start(workoutId?: string): Promise<void> {
     if (this.disposed) throw new Error('The video recorder has been closed.');
     if (this.state.status !== 'idle') throw new Error('A video recording is already in progress.');
 
     this.update({ status: 'starting', error: null, lastSaved: this.state.lastSaved });
     const startedAtMs = this.now();
-    const target = this.allocateTarget(startedAtMs, this.allocateId());
+    const target = this.allocateTarget(startedAtMs, workoutId ?? this.allocateId());
     this.pending = { startedAtMs, target };
 
     try {

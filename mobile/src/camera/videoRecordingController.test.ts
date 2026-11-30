@@ -97,6 +97,25 @@ describe('VideoRecordingController', () => {
     assert.equal(recording.getState().lastSaved, saved);
   });
 
+  it('names the file with the telemetry workout id', async () => {
+    const ids: string[] = [];
+    const fake = createSink();
+    const recording = new VideoRecordingController(
+      format,
+      fake.sink,
+      () => ({ width: 1920, height: 1080 }),
+      (startedAtMs, id) => {
+        ids.push(id);
+        return targetFor(startedAtMs);
+      },
+      () => 5_000,
+      () => 'generated-id',
+    );
+    await recording.start('workout-1');
+    await recording.stop();
+    assert.deepEqual(ids, ['workout-1']);
+  });
+
   it('refuses a second start while a recording is open', async () => {
     const fake = createSink();
     const recording = controller(fake.sink);

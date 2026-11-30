@@ -41,7 +41,7 @@ export function useVideoRecording(
     );
     const unsubscribe = controller.subscribe(setState);
     const unregister = registerVideoRecording({
-      start: () => controller.start(),
+      start: (workoutId) => controller.start(workoutId),
       stop: () => controller.stop(),
     });
     setState(controller.getState());
