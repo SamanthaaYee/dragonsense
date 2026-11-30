@@ -1,6 +1,29 @@
-# DragonSense mobile
+# DragonSense Dev
 
 DragonSense is a local companion app for the PERG. **Workouts** holds reusable interval plans. **Sessions** holds imported recordings and saved live captures. **Live** connects to the Freenove on a native development build.
+
+## Set up Expo Dev Client
+
+This branch builds **DragonSense Dev** with Expo Dev Client and native Bluetooth.
+It installs alongside the standalone DragonSense release and keeps its own
+workouts and recordings.
+
+From `mobile/`, use Node 22 LTS (22.18+) or Node 24 LTS (24.3+). Connect
+your phone by USB. For iPhone, enable Developer Mode and select an Xcode signing
+team if prompted. For Android, enable USB debugging and use a machine with the
+Android SDK installed.
+
+```sh
+npm ci
+npm run ios:dev
+# For Android, run npm run android:dev
+```
+
+The first command installs dependencies. The device command builds and installs
+DragonSense Dev, then starts Metro. For later sessions using the installed
+build, run `npm start` and open the development QR code with DragonSense Dev.
+Use the same network for your phone and Metro. Rebuild after changing a native
+dependency or plugin configuration.
 
 ## Expo Go on iOS and Android
 
@@ -43,17 +66,11 @@ To compute force on import, supply per-sensor `zeroMv`, `supplyMv`, `resistanceO
 
 Use coach-labelled video and synchronized paddle force, when available, to verify estimated catch times and validate feedback rules on held-out recordings before supplying a coaching reference. Foot force reports local contact load.
 
-## Native development build on a physical phone
-
-```sh
-npx expo run:ios --device
-# Or, with the Android SDK and a connected Android phone
-npx expo run:android --device
-```
+## Connect to the PERG
 
 Use the Freenove phone-relay firmware with the sensor logger connected. With the monitor powered on, **Send to Perg** scans for the monitor or reuses the live connection. Once the monitor confirms the upload, tap **START**. A monitor with older phone-relay firmware also needs **WORKOUT OFF** to arm the plan before starting. Keep DragonSense open during the workout. It records from START through STOP, including the automatic stop at the final target, then saves a CSV and opens the paddling and foot-load summary in Sessions. To clear a stored plan, use **Clear Perg workout**. A running session must be stopped on the monitor before sending or clearing a plan.
 
-In **Live**, tap **Connect to Freenove**, wait for readings, and tap **Start capture**. Press each pad to check its on-screen position against the monitor. Row a few strokes to check the held peak and drive messages. Tap **Stop and save** to write the CSV and add it to Sessions. A failed write keeps the capture in memory for **Retry saving capture**.
+In **Live**, tap **Connect to Freenove**, wait for readings, and tap **Start manual capture**. Press each pad to check its on-screen position against the monitor. Row a few strokes to check the held peak and drive messages. Tap **Stop and save** to write the CSV and add it to Sessions. A failed write keeps the capture in memory for **Retry saving capture**.
 
 Capture files are timestamped and stored in the app's Documents folder. `time_us` is elapsed phone receipt time in microseconds. Capture rows use the types `stats`, `drive`, and `foot_peak`. The header uses seconds for `elapsed_s` and for the per-500 m split in `pace_s`, metres for `distance_m`, watts for `watts`, strokes per minute for `stroke_rate_spm`, and pounds-force for the load fields ending in `_lb`. Empty cells mark fields absent from a message. Measured zeros are recorded as `0`.
 
@@ -64,4 +81,4 @@ npm test
 npm run typecheck
 ```
 
-Use the acceptance steps in [EXPO_GO_APP_SPEC.md](../EXPO_GO_APP_SPEC.md) for device testing. Keep real PERG recordings local.
+For a device check, connect in **Live**, press a foot pad to verify readings, then send a short workout and confirm the finished session saves a CSV and opens its summary. Keep real PERG recordings local.

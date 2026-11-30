@@ -1,18 +1,18 @@
 {
   "expo": {
-    "name": "DragonSense",
-    "slug": "dragonsense-mobile",
+    "name": "DragonSense Dev",
+    "slug": "dragonsense-mobile-dev",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
-    "scheme": "dragonsensemobile",
+    "scheme": "dragonsense-dev",
     "userInterfaceStyle": "automatic",
     "ios": {
       "icon": "./assets/expo.icon",
-      "bundleIdentifier": "com.dragonsense.mobile"
+      "bundleIdentifier": "com.dragonsense.mobile.dev"
     },
     "android": {
-      "package": "com.dragonsense.mobile",
+      "package": "com.dragonsense.mobile.dev",
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
@@ -27,6 +27,7 @@
     },
     "plugins": [
       "expo-router",
+      "expo-dev-client",
       [
         "expo-splash-screen",
         {
