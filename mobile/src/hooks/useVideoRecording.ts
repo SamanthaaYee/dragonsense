@@ -4,7 +4,7 @@ import type { CameraVideoOutput } from 'react-native-vision-camera';
 
 import type { ReadyRecordingFormat, RecordingState } from '@/camera/videoRecordingController';
 import { idleRecordingState, VideoRecordingController } from '@/camera/videoRecordingController';
-import { registerVideoRecording } from '@/camera/videoRecordingRegistry';
+import { publishSavedVideo, registerVideoRecording } from '@/camera/videoRecordingRegistry';
 import { buildVideoFileTarget } from '@/camera/videoFile';
 
 /**
@@ -39,7 +39,10 @@ export function useVideoRecording(
       () => videoOutput.currentResolution,
       (startedAtMs, id) => buildVideoFileTarget(Paths.document.uri, startedAtMs, id),
     );
-    const unsubscribe = controller.subscribe(setState);
+    const unsubscribe = controller.subscribe((next) => {
+      setState(next);
+      if (next.lastSaved) publishSavedVideo(next.lastSaved);
+    });
     const unregister = registerVideoRecording({
       start: (workoutId) => controller.start(workoutId),
       stop: () => controller.stop(),

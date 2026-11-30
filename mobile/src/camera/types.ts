@@ -29,14 +29,22 @@ export type CameraUnavailableReason = 'no-rear-camera' | 'unsupported-format' | 
 
 export type VideoFinishReason = 'stopped' | 'max-duration-reached' | 'max-file-size-reached';
 
-/** A completed local recording. `durationMs` is the recorder's media duration when it reports one. */
+/**
+ * A completed local recording.
+ * `durationMs` is the recorder's media duration when it reports one.
+ * `startedAtMs` is the wall clock when recording was requested, before the recorder was prepared.
+ * `recordingReadyAtMs` is the wall clock when `startRecording` resolved. The gap is preparation,
+ * not a measurement of when the first video frame was exposed.
+ */
 export type SavedVideoRecording = {
   readonly uri: string;
   readonly filePath: string;
+  readonly workoutId: string;
   readonly width: number;
   readonly height: number;
   readonly fps: RecordingFps;
   readonly startedAtMs: number;
+  readonly recordingReadyAtMs: number;
   readonly stoppedAtMs: number;
   readonly durationMs: number;
   readonly finishReason: VideoFinishReason;

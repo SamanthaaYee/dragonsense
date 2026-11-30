@@ -38,7 +38,12 @@ type StopWait = {
 export class VideoRecordingController {
   private state: RecordingState = idleRecordingState;
   private recorder: ActiveVideoRecorder | null = null;
-  private pending: { startedAtMs: number; target: VideoFileTarget } | null = null;
+  private pending: {
+    startedAtMs: number;
+    recordingReadyAtMs: number;
+    workoutId: string;
+    target: VideoFileTarget;
+  } | null = null;
   private stopRequested = false;
   private stopWait: StopWait | null = null;
   private disposed = false;
@@ -82,8 +87,9 @@ export class VideoRecordingController {
 
     this.update({ status: 'starting', error: null, lastSaved: this.state.lastSaved });
     const startedAtMs = this.now();
-    const target = this.allocateTarget(startedAtMs, workoutId ?? this.allocateId());
-    this.pending = { startedAtMs, target };
+    const workout = workoutId ?? this.allocateId();
+    const target = this.allocateTarget(startedAtMs, workout);
+    this.pending = { startedAtMs, recordingReadyAtMs: startedAtMs, workoutId: workout, target };
 
     try {
       const size = this.readResolution();
@@ -101,6 +107,7 @@ export class VideoRecordingController {
         onFinished: (filePath, reason) => this.handleFinished(filePath, reason),
         onError: (error) => this.handleError(error),
       });
+      if (this.pending) this.pending = { ...this.pending, recordingReadyAtMs: this.now() };
       this.update({ status: 'recording', error: null, lastSaved: this.state.lastSaved });
       if (this.stopRequested) {
         this.stopRequested = false;
@@ -156,10 +163,12 @@ export class VideoRecordingController {
     const saved: SavedVideoRecording = {
       uri: pending.target.uri,
       filePath,
+      workoutId: pending.workoutId,
       width: this.format.width,
       height: this.format.height,
       fps: this.format.fps,
       startedAtMs: pending.startedAtMs,
+      recordingReadyAtMs: pending.recordingReadyAtMs,
       stoppedAtMs,
       durationMs: this.recordedDurationMs > 0 ? this.recordedDurationMs : Math.max(0, stoppedAtMs - pending.startedAtMs),
       finishReason: reason,

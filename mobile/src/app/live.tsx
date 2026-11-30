@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { isVideoRecorderReady, startVideoRecording, stopVideoRecording, subscribeVideoRecorder } from '@/camera/videoRecordingRegistry';
+import { isVideoRecorderReady, startVideoRecording, stopVideoRecording, subscribeSavedVideo, subscribeVideoRecorder } from '@/camera/videoRecordingRegistry';
 import { RearCameraPreview } from '@/components/rear-camera-preview';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
@@ -23,6 +23,9 @@ import {
   type OpenCapture,
 } from '@/telemetry/workoutCapture';
 import { WorkoutVideoSync } from '@/telemetry/syncWorkoutVideo';
+import { getPoseDetection } from '../../modules/pose-landmarker/src/index.ts';
+import { createWorkoutPoseCoordinator } from '@/pose/workoutPoseCoordinator';
+import { writeWorkoutMetadata } from '@/pose/writeWorkoutMetadata';
 
 type CapturePhase = 'idle' | 'recording' | 'saving' | 'retry';
 
@@ -71,6 +74,7 @@ export default function LiveTestScreen() {
   const [savingNow, setSavingNow] = useState(false);
   const [savedFile, setSavedFile] = useState<File>();
   const [fileError, setFileError] = useState('');
+  const [poseNote, setPoseNote] = useState('');
   const connection = useRef<ReturnType<typeof connectRelay> | null>(null);
   const recording = useRef<OpenCapture | null>(null);
   const videoSync = useRef(new WorkoutVideoSync({
@@ -81,6 +85,17 @@ export default function LiveTestScreen() {
   const saveQueue = useRef<OpenCapture[]>([]);
   const draining = useRef(false);
   const unmounted = useRef(false);
+  const poseCoordinator = useRef(createWorkoutPoseCoordinator({
+    processVideo: (videoUri, workoutId) => getPoseDetection().processVideo(videoUri, workoutId),
+    writeMetadata: writeWorkoutMetadata,
+    now: () => Date.now(),
+    onComplete: () => {
+      if (!unmounted.current) setPoseNote('Pose results saved.');
+    },
+    onError: (error) => {
+      if (!unmounted.current) setPoseNote(error.message);
+    },
+  }));
 
   function flushPendingWrites() {
     if (!unmounted.current || draining.current) return;
@@ -91,6 +106,13 @@ export default function LiveTestScreen() {
   }
 
   useEffect(() => subscribeVideoRecorder(() => videoSync.current.onRecorderReady()), []);
+
+  useEffect(() => {
+    if (Platform.OS !== 'ios') return undefined;
+    return subscribeSavedVideo((video) => {
+      void poseCoordinator.current.noteVideo(video);
+    });
+  }, []);
 
   useEffect(() => () => {
     unmounted.current = true;
@@ -124,6 +146,14 @@ export default function LiveTestScreen() {
           if (unmounted.current) continue;
           setSavedFile(file);
           setFileError('');
+          if (Platform.OS === 'ios') {
+            void poseCoordinator.current.noteTelemetry({
+              workoutId: capture.id,
+              telemetryFileUri: file.uri,
+              telemetryFileName: captureFileName(capture),
+              telemetryCaptureStartedAtMs: capture.startedAt,
+            });
+          }
           setPendingSaves(saveQueue.current.length);
           if (!recording.current && saveQueue.current.length === 0) {
             setCapturePhase('idle');
@@ -277,6 +307,7 @@ export default function LiveTestScreen() {
                 <Action label="Share saved capture" onPress={() => void shareCapture()} />
               )}
               {fileError !== '' && <ThemedText>{fileError}</ThemedText>}
+              {poseNote !== '' && <ThemedText themeColor="textSecondary">{poseNote}</ThemedText>}
             </>
           )}
         </ScrollView>

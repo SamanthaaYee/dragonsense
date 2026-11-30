@@ -91,6 +91,9 @@ describe('VideoRecordingController', () => {
     assert.equal(saved.width, 1920);
     assert.equal(saved.height, 1080);
     assert.equal(saved.fps, 60);
+    assert.equal(saved.workoutId, 'clip-1');
+    assert.equal(saved.startedAtMs, 5_000);
+    assert.equal(saved.recordingReadyAtMs, 5_000);
     assert.equal(saved.durationMs, 2500);
     assert.equal(saved.finishReason, 'stopped');
     assert.equal(recording.getState().status, 'idle');
@@ -112,8 +115,31 @@ describe('VideoRecordingController', () => {
       () => 'generated-id',
     );
     await recording.start('workout-1');
-    await recording.stop();
+    const saved = await recording.stop();
     assert.deepEqual(ids, ['workout-1']);
+    assert.equal(saved.workoutId, 'workout-1');
+  });
+
+  it('records the delay between the recording request and the recorder start', async () => {
+    const fake = createSink();
+    let time = 1_000;
+    const recording = new VideoRecordingController(
+      format,
+      fake.sink,
+      () => ({ width: 1920, height: 1080 }),
+      (startedAtMs) => targetFor(startedAtMs),
+      () => {
+        const current = time;
+        time += 40;
+        return current;
+      },
+      () => 'clip-1',
+    );
+    await recording.start('workout-1');
+    const saved = await recording.stop();
+    assert.equal(saved.startedAtMs, 1_000);
+    assert.equal(saved.recordingReadyAtMs, 1_040);
+    assert.equal(saved.stoppedAtMs, 1_080);
   });
 
   it('refuses a second start while a recording is open', async () => {
