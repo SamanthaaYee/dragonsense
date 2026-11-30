@@ -11,7 +11,8 @@ import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
 import { connectRelay } from '@/telemetry/connectRelay';
-import { formatCapture } from '@/telemetry/relayStream';
+import { parseTelemetry } from '@/telemetry/parseTelemetry';
+import { formatCapture, type ReceivedTelemetry } from '@/telemetry/relayStream';
 import type { FootPeakTelemetry, StatsTelemetry } from '@/telemetry/types';
 import {
   applyTelemetryBatch,
@@ -187,6 +188,28 @@ export default function LiveTestScreen() {
     }
   }
 
+  function ingestRecords(records: ReceivedTelemetry[]) {
+    for (const { message } of records) {
+      if (message.type === 'stats') {
+        setStats(message);
+        setLink('connected');
+        setStatus('Receiving live data from the Freenove.');
+      } else if (message.type === 'foot_peak') {
+        setPeak(message.loads);
+      }
+    }
+    const previousCapture = recording.current;
+    const result = applyTelemetryBatch(previousCapture, records, createCaptureId);
+    recording.current = result.active;
+    videoSync.current.onTelemetry(previousCapture, result);
+    if (result.active) {
+      setSamples(result.active.rows.length);
+      setCapturePhase('recording');
+      setCaptureLabel('Recording workout from the monitor.');
+    }
+    queueFinished(result.finished);
+  }
+
   function connect() {
     if (connection.current) return;
     setLink('connecting');
@@ -194,28 +217,20 @@ export default function LiveTestScreen() {
     connection.current = connectRelay({
       onStatus: setStatus,
       onError: (message) => void disconnect(message),
-      onData(records) {
-        for (const { message } of records) {
-          if (message.type === 'stats') {
-            setStats(message);
-            setLink('connected');
-            setStatus('Receiving live data from the Freenove.');
-          } else if (message.type === 'foot_peak') {
-            setPeak(message.loads);
-          }
-        }
-        const previousCapture = recording.current;
-        const result = applyTelemetryBatch(previousCapture, records, createCaptureId);
-        recording.current = result.active;
-        videoSync.current.onTelemetry(previousCapture, result);
-        if (result.active) {
-          setSamples(result.active.rows.length);
-          setCapturePhase('recording');
-          setCaptureLabel('Recording workout from the monitor.');
-        }
-        queueFinished(result.finished);
-      },
+      onData: ingestRecords,
     });
+  }
+
+  function feedMockStats(running: boolean) {
+    const line = `stats,${running ? '1' : '0'},0.0,0.0,0.0,0.0,0,0.0,0.0`;
+    const parsed = parseTelemetry(line);
+    if (!parsed.ok) return;
+    ingestRecords([{
+      receivedAtMs: Date.now(),
+      elapsedMs: performance.now(),
+      line,
+      message: parsed.message,
+    }]);
   }
 
   async function shareCapture() {
@@ -250,6 +265,17 @@ export default function LiveTestScreen() {
               onPress={link === 'idle' ? connect : () => void disconnect()}
               disabled={link === 'closing'}
             />
+          )}
+
+          {__DEV__ && (
+            <ThemedView type="backgroundElement" style={styles.panel}>
+              <ThemedText type="smallBold">Development test controls</ThemedText>
+              <ThemedText themeColor="textSecondary">
+                Sends a mock PERG stats line through the normal capture path. These buttons are not in production builds.
+              </ThemedText>
+              <Action label="START" onPress={() => feedMockStats(true)} />
+              <Action label="STOP" onPress={() => feedMockStats(false)} />
+            </ThemedView>
           )}
 
           <ThemedView type="backgroundElement" style={styles.panel}>
