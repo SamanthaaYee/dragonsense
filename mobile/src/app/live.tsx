@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { RearCameraPreview } from '@/components/rear-camera-preview';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
@@ -221,6 +222,9 @@ export default function LiveTestScreen() {
   return (
     <ThemedView style={styles.fill}>
       <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
+        <View style={styles.cameraSection}>
+          <RearCameraPreview />
+        </View>
         <ScrollView contentContainerStyle={styles.content}>
           <ThemedText type="subtitle">Live Test</ThemedText>
           <ThemedText themeColor="textSecondary">
@@ -273,6 +277,7 @@ export default function LiveTestScreen() {
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   safeArea: { flex: 1, width: '100%', maxWidth: MaxContentWidth, alignSelf: 'center' },
+  cameraSection: { paddingHorizontal: Spacing.four, paddingTop: Spacing.three },
   content: { padding: Spacing.four, paddingBottom: BottomTabInset + Spacing.four, gap: Spacing.three },
   action: { borderRadius: Spacing.three, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
   panel: { padding: Spacing.three, borderRadius: Spacing.three, gap: Spacing.two },

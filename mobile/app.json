@@ -9,7 +9,10 @@
     "userInterfaceStyle": "automatic",
     "ios": {
       "icon": "./assets/expo.icon",
-      "bundleIdentifier": "com.dragonsense.mobile"
+      "bundleIdentifier": "com.dragonsense.mobile",
+      "infoPlist": {
+        "NSCameraUsageDescription": "DragonSense uses the rear camera to show a live side view so you can line up your head and feet."
+      }
     },
     "android": {
       "package": "com.dragonsense.mobile",
@@ -19,7 +22,8 @@
         "backgroundImage": "./assets/images/android-icon-background.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "permissions": ["android.permission.CAMERA"]
     },
     "web": {
       "output": "server",
