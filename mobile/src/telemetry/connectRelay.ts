@@ -1,12 +1,24 @@
+import { Buffer } from 'buffer';
 import { PermissionsAndroid, Platform } from 'react-native';
 import type { BleManager, Device, Subscription } from 'react-native-ble-plx';
 
 import { RelayStream, type ReceivedTelemetry } from './relayStream';
 
 const SERVICE = 'be7a1000-7c2d-4e58-a608-dbea31094d61';
+const WORKOUT = 'be7a1004-7c2d-4e58-a608-dbea31094d61';
+const ARMED_WORKOUT = 'be7a1006-7c2d-4e58-a608-dbea31094d61';
 const PHONE_TELEMETRY = 'be7a1005-7c2d-4e58-a608-dbea31094d61';
 
+export type PergLink = {
+  telemetry: boolean;
+  workout: boolean;
+  autoArm: boolean;
+  writeWorkout: (ascii: string) => Promise<unknown>;
+  readWorkout: () => Promise<string>;
+};
+
 type RelayCallbacks = {
+  onReady: (link: PergLink) => void;
   onStatus: (status: string) => void;
   onData: (records: ReceivedTelemetry[]) => void;
   onError: (error: string) => void;
@@ -24,7 +36,7 @@ async function requestBluetooth() {
   }
 }
 
-export function connectRelay({ onStatus, onData, onError }: RelayCallbacks) {
+export function connectRelay({ onStatus, onData, onError, onReady }: RelayCallbacks) {
   const stream = new RelayStream();
   const subscriptions: Subscription[] = [];
   let manager: BleManager | undefined;
@@ -64,24 +76,49 @@ export function connectRelay({ onStatus, onData, onError }: RelayCallbacks) {
     if (closed) return;
     const characteristics = await peripheral.characteristicsForService(SERVICE);
     if (closed) return;
-    if (!characteristics.some((item) => item.uuid.toLowerCase() === PHONE_TELEMETRY && item.isNotifiable)) {
-      throw new Error('Phone relay unavailable. Check the Freenove firmware.');
+    const telemetry = characteristics.some((item) => item.uuid.toLowerCase() === PHONE_TELEMETRY && item.isNotifiable);
+    const writable = (uuid: string) => characteristics.some((item) =>
+      item.uuid.toLowerCase() === uuid && item.isReadable && item.isWritableWithResponse);
+    const autoArm = writable(ARMED_WORKOUT);
+    const workout = writable(WORKOUT) || autoArm;
+    if (!telemetry && !workout) throw new Error('The Freenove services are unavailable. Check the monitor firmware.');
+    if (telemetry) {
+      subscriptions.push(
+        peripheral.monitorCharacteristicForService(SERVICE, PHONE_TELEMETRY, (error, value) => {
+          if (closed) return;
+          if (error) return fail(error);
+          if (!value?.value) return;
+          const records = stream.push(value.value);
+          if (records.length > 0) onData(records);
+        }),
+      );
     }
-    subscriptions.push(
-      peripheral.monitorCharacteristicForService(SERVICE, PHONE_TELEMETRY, (error, value) => {
-        if (closed) return;
-        if (error) return fail(error);
-        if (!value?.value) return;
-        const records = stream.push(value.value);
-        if (records.length > 0) onData(records);
-      }),
-    );
     clearTimeout(timeout);
-    onStatus('Connected. Waiting for telemetry…');
+    onReady({
+      telemetry,
+      workout,
+      autoArm,
+      async writeWorkout(ascii) {
+        try {
+          await peripheral.writeCharacteristicWithResponseForService(
+            SERVICE, autoArm ? ARMED_WORKOUT : WORKOUT, Buffer.from(ascii, 'ascii').toString('base64'),
+          );
+        } catch (error) {
+          // Restart the connection after a partial write so the monitor drops its buffered line.
+          fail('Workout transfer interrupted. Reconnect to the Freenove and try again.');
+          throw error;
+        }
+      },
+      async readWorkout() {
+        const { value } = await peripheral.readCharacteristicForService(SERVICE, autoArm ? ARMED_WORKOUT : WORKOUT);
+        return value ? Buffer.from(value, 'base64').toString('ascii') : '';
+      },
+    });
   }
 
   async function start() {
     await requestBluetooth();
+    if (closed) return;
     const { BleManager: Manager, State } = await import('react-native-ble-plx');
     if (closed) return;
     const ble = new Manager();
