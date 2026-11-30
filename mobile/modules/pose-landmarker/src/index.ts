@@ -31,7 +31,7 @@ type PoseDetectionModule = {
 
 let nativeModule: PoseDetectionModule | null = null;
 
-/** Loads the iOS module on first use. Importing this file does not touch native code. */
+/** Loads the native module on first use. Importing this file does not touch native code. */
 export function getPoseDetection(): PoseDetectionModule {
   if (!nativeModule) nativeModule = requireNativeModule<PoseDetectionModule>('PoseDetection');
   return nativeModule;

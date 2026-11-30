@@ -1,0 +1,27 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'com.dragonsense'
+version = '1.0.0'
+
+android {
+  namespace "expo.modules.poselandmarker"
+  defaultConfig {
+    versionCode 1
+    versionName "1.0.0"
+  }
+  sourceSets {
+    main {
+      assets.srcDirs += ["${project.projectDir}/../assets"]
+    }
+  }
+}
+
+dependencies {
+  // Google Maven metadata lastUpdated 20261111. tasks-vision and tasks-core AARs declare minSdk 24.
+  implementation 'com.google.mediapipe:tasks-vision:1.2.3'
+
+  testImplementation 'junit:junit:4.13.2'
+}

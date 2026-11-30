@@ -29,6 +29,8 @@ import { writeWorkoutMetadata } from '@/pose/writeWorkoutMetadata';
 
 type CapturePhase = 'idle' | 'recording' | 'saving' | 'retry';
 
+const poseOnDevice = Platform.OS === 'ios' || Platform.OS === 'android';
+
 async function writeCapture(capture: OpenCapture) {
   // The file name includes the capture id, so replacing a partial write of this
   // workout cannot replace a different workout.
@@ -108,7 +110,7 @@ export default function LiveTestScreen() {
   useEffect(() => subscribeVideoRecorder(() => videoSync.current.onRecorderReady()), []);
 
   useEffect(() => {
-    if (Platform.OS !== 'ios') return undefined;
+    if (!poseOnDevice) return undefined;
     return subscribeSavedVideo((video) => {
       void poseCoordinator.current.noteVideo(video);
     });
@@ -146,7 +148,7 @@ export default function LiveTestScreen() {
           if (unmounted.current) continue;
           setSavedFile(file);
           setFileError('');
-          if (Platform.OS === 'ios') {
+          if (poseOnDevice) {
             void poseCoordinator.current.noteTelemetry({
               workoutId: capture.id,
               telemetryFileUri: file.uri,

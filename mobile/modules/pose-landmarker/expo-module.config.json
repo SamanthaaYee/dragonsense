@@ -1,6 +1,9 @@
 {
-  "platforms": ["apple"],
+  "platforms": ["apple", "android"],
   "apple": {
     "modules": ["PoseDetectionModule"]
+  },
+  "android": {
+    "modules": ["expo.modules.poselandmarker.PoseDetectionModule"]
   }
 }
