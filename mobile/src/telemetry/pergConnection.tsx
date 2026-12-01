@@ -53,7 +53,7 @@ type Controller = {
 };
 
 const Context = createContext<Controller | null>(null);
-const IDLE = "Connect to the Freenove to receive live readings.";
+const IDLE = "Connect to the PERG";
 
 function KeepCaptureAwake() {
   useKeepAwake("dragonsense-workout");
@@ -164,7 +164,7 @@ export function PergConnectionProvider({ children }: { children: ReactNode }) {
           for (const { message } of records) {
             if (message.type === "stats") {
               setStats(message);
-              setStatus("Receiving live data from the Freenove.");
+              setStatus("Receiving live data from PERG.");
             } else if (message.type === "foot_peak") {
               setPeak(message.loads);
             }
@@ -207,7 +207,9 @@ export function PergConnectionProvider({ children }: { children: ReactNode }) {
     let keepConnected = false;
     sending.current = true;
     setTransferring(true);
-    onProgress(temporary ? "Starting Bluetooth…" : "Waiting for the Freenove…");
+    onProgress(
+      temporary ? "Starting Bluetooth…" : "Waiting for PERG to connect",
+    );
     const connection = open(onProgress);
     try {
       const link = await connection.ready;
