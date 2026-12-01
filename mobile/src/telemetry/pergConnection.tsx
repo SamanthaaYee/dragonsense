@@ -53,7 +53,7 @@ type Controller = {
 };
 
 const Context = createContext<Controller | null>(null);
-const IDLE = "Connect to the PERG";
+const IDLE = "Search via Bluetooth";
 
 function KeepCaptureAwake() {
   useKeepAwake("dragonsense-workout");
@@ -140,7 +140,7 @@ export function PergConnectionProvider({ children }: { children: ReactNode }) {
       reject = no;
     });
     setState("connecting");
-    setStatus("Starting Bluetooth…");
+    setStatus("Searching via Bluetooth…");
     const connection: Connection = {
       ready,
       reject,
