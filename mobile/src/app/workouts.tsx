@@ -55,6 +55,7 @@ export default function WorkoutsScreen() {
         key: localId(),
       })),
     });
+    setSaveTemplate(false);
   }
 
   if (!draft) {
@@ -148,6 +149,33 @@ export default function WorkoutsScreen() {
         (text) => setFeedback({ text, error: false }),
         payload === "W1" ? undefined : draft?.name.trim() || "PERG workout",
       );
+      // Save the workout as a reusable template if requested.
+      if (payload !== "W1" && saveTemplate && draft) {
+        if (draft.name.trim()) {
+          const saved = {
+            id: draft.id,
+            name: draft.name.trim(),
+            pieces: draft.pieces.map(({ kind, target, rest }) => ({
+              kind,
+              target: target.trim(),
+              rest: rest.trim(),
+            })),
+          };
+
+          try {
+            setPlans(await savePlan(saved));
+          } catch (error) {
+            setFeedback({
+              text: `Workout sent to PERG, but could not save template: ${errorMessage(
+                error,
+                "Unknown error",
+              )}`,
+              error: true,
+            });
+            return;
+          }
+        }
+      }
       setFeedback({
         text:
           payload === "W1"

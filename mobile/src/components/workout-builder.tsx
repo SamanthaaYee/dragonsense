@@ -86,7 +86,9 @@ export default function WorkoutBuilder({
 }: Props) {
   const theme = useTheme();
 
-  const [openSection, setOpenSection] = useState<Section>("connect");
+  const [openSection, setOpenSection] = useState<Section>(
+    perg.state === "connected" ? "create-workout" : "connect",
+  );
   const [workoutType, setWorkoutType] = useState<WorkoutType>("variable");
   function toggleSection(section: Exclude<Section, null>) {
     setOpenSection((current) => (current === section ? null : section));
@@ -101,11 +103,23 @@ export default function WorkoutBuilder({
     },
   ];
 
+  function formatTime(value: string) {
+    const digits = value.replace(/\D/g, "").slice(0, 4);
+
+    if (digits.length <= 2) {
+      return digits;
+    }
+
+    return `${digits.slice(0, -2)}:${digits.slice(-2)}`;
+  }
+
   return (
     <>
       {/* CONNECT PERG */}
       <BuilderSection
-        title="Connect PERG"
+        title={
+          perg.state === "connected" ? "Connected to PERG" : "Connect PERG"
+        }
         isOpen={openSection === "connect"}
         onToggle={() => toggleSection("connect")}
       >
@@ -127,7 +141,7 @@ export default function WorkoutBuilder({
               selected={workoutType === "continuous"}
               onPress={() => setWorkoutType("continuous")}
             >
-              Steady
+              Continuous
             </Action>
           </View>
 
@@ -136,7 +150,7 @@ export default function WorkoutBuilder({
               selected={workoutType === "constant"}
               onPress={() => setWorkoutType("constant")}
             >
-              Intervals
+              Constant
             </Action>
           </View>
 
@@ -243,13 +257,22 @@ export default function WorkoutBuilder({
                   <TextInput
                     accessibilityLabel={`Piece ${number} target ${piece.kind === "T" ? "time" : "distance"}`}
                     keyboardType={
-                      piece.kind === "D" ? "number-pad" : TIME_KEYBOARD
+                      piece.kind === "D" ? "number-pad" : "number-pad"
                     }
                     autoCorrect={false}
                     editable={!locked}
                     style={inputStyle}
-                    value={piece.target}
-                    onChangeText={(target) => onChangePiece(index, { target })}
+                    value={
+                      piece.kind === "T"
+                        ? formatTime(piece.target)
+                        : piece.target
+                    }
+                    onChangeText={(target) =>
+                      onChangePiece(index, {
+                        target:
+                          piece.kind === "T" ? formatTime(target) : target,
+                      })
+                    }
                   />
 
                   <Feedback error>{validation.errors[index].target}</Feedback>
@@ -268,8 +291,10 @@ export default function WorkoutBuilder({
                     style={inputStyle}
                     placeholder="0:00"
                     placeholderTextColor={theme.textSecondary}
-                    value={piece.rest}
-                    onChangeText={(rest) => onChangePiece(index, { rest })}
+                    value={formatTime(piece.rest)}
+                    onChangeText={(rest) =>
+                      onChangePiece(index, { rest: formatTime(rest) })
+                    }
                   />
 
                   <Feedback error>{validation.errors[index].rest}</Feedback>
@@ -365,7 +390,7 @@ export default function WorkoutBuilder({
         onToggle={() => toggleSection("monitor")}
       >
         <ThemedText themeColor="textSecondary">
-          Your live PERG telemetry and workout information will appear here.
+          WIP Monitor Settings will appear here.
         </ThemedText>
       </BuilderSection>
     </>
