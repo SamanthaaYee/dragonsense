@@ -4,6 +4,7 @@ import {
   stopVideoRecording,
   subscribeVideoRecorder,
 } from "@/camera/videoRecordingRegistry";
+import ConnectBTE from "@/components/connect-bte";
 import { RearCameraPreview } from "@/components/rear-camera-preview";
 import { ForceReadings, SessionMetrics } from "@/components/session-readings";
 import { Action, Feedback, TrainingScreen } from "@/components/training-ui";
@@ -52,28 +53,9 @@ export default function LiveScreen() {
       <View style={styles.cameraSection}>
         <RearCameraPreview />
       </View>
-      <Feedback>
-        {canUseBluetooth
-          ? perg.status
-          : "Connect to the Freenove in the native DragonSense development build."}
-      </Feedback>
+      <ConnectBTE perg={perg} />
       {canUseBluetooth && (
         <>
-          <Action
-            primary={state === "idle"}
-            disabled={state === "closing" || perg.transferring}
-            onPress={
-              state === "idle"
-                ? perg.connectLive
-                : () => void perg.disconnectLive()
-            }
-          >
-            {state === "idle"
-              ? "Connect to Freenove"
-              : state === "connecting"
-                ? "Cancel connection"
-                : "Disconnect"}
-          </Action>
           {capture.state === "waiting" && (
             <Feedback>Ready to record. Tap START on the monitor.</Feedback>
           )}
