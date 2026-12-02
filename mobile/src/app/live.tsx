@@ -1,10 +1,11 @@
 import Constants, { ExecutionEnvironment } from 'expo-constants';
 import { File, Paths } from 'expo-file-system';
 import { isAvailableAsync, shareAsync } from 'expo-sharing';
-import { useEffect, useRef, useState } from 'react';
-import { Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Modal, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { VIDEO_MISSED_BEFORE_CAMERA } from '@/camera/previewStatus';
 import { isVideoRecorderReady, startVideoRecording, stopVideoRecording, subscribeVideoRecorder } from '@/camera/videoRecordingRegistry';
 import { RearCameraPreview } from '@/components/rear-camera-preview';
 import { ThemedText } from '@/components/themed-text';
@@ -71,6 +72,9 @@ export default function LiveTestScreen() {
   const [savingNow, setSavingNow] = useState(false);
   const [savedFile, setSavedFile] = useState<File>();
   const [fileError, setFileError] = useState('');
+  const [cameraOpen, setCameraOpen] = useState(false);
+  const [closeLocked, setCloseLocked] = useState(false);
+  const [videoNotice, setVideoNotice] = useState<string | null>(null);
   const connection = useRef<ReturnType<typeof connectRelay> | null>(null);
   const recording = useRef<OpenCapture | null>(null);
   const videoSync = useRef(new WorkoutVideoSync({
@@ -81,6 +85,27 @@ export default function LiveTestScreen() {
   const saveQueue = useRef<OpenCapture[]>([]);
   const draining = useRef(false);
   const unmounted = useRef(false);
+  const videoBegan = useRef(false);
+  const capturePhaseRef = useRef<CapturePhase>('idle');
+
+  useEffect(() => {
+    const previous = capturePhaseRef.current;
+    if (previous !== 'recording' && capturePhase === 'recording') {
+      videoBegan.current = false;
+      setVideoNotice(null);
+    } else if (previous === 'recording' && capturePhase !== 'recording' && !videoBegan.current) {
+      setVideoNotice(VIDEO_MISSED_BEFORE_CAMERA);
+    }
+    capturePhaseRef.current = capturePhase;
+  }, [capturePhase]);
+
+  const onRecordingActiveChange = useCallback((active: boolean) => {
+    setCloseLocked(active);
+    if (active) {
+      videoBegan.current = true;
+      setVideoNotice(null);
+    }
+  }, []);
 
   function flushPendingWrites() {
     if (!unmounted.current || draining.current) return;
@@ -229,12 +254,24 @@ export default function LiveTestScreen() {
   }
 
   const retryLabel = pendingSaves > 1 ? `Retry saving ${pendingSaves} workouts` : 'Retry saving workout';
+  const connectionLabel = link === 'connected'
+    ? 'Connected'
+    : link === 'connecting'
+      ? 'Connecting'
+      : link === 'closing'
+        ? 'Disconnecting'
+        : 'Not connected';
+
+  function closeCamera() {
+    if (closeLocked) return;
+    setCameraOpen(false);
+  }
 
   return (
     <ThemedView style={styles.fill}>
       <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
         <View style={styles.cameraSection}>
-          <RearCameraPreview />
+          <Action label="Start your workout" onPress={() => setCameraOpen(true)} />
         </View>
         <ScrollView contentContainerStyle={styles.content}>
           <ThemedText type="subtitle">Live Test</ThemedText>
@@ -244,6 +281,7 @@ export default function LiveTestScreen() {
           {canUseBluetooth && (
             <ThemedText themeColor="textSecondary">{captureLabel}</ThemedText>
           )}
+          {videoNotice && <ThemedText>{videoNotice}</ThemedText>}
           {canUseBluetooth && (
             <Action
               label={link === 'idle' ? 'Connect to Freenove' : link === 'connecting' ? 'Cancel connection' : 'Disconnect'}
@@ -281,6 +319,21 @@ export default function LiveTestScreen() {
           )}
         </ScrollView>
       </SafeAreaView>
+      <Modal
+        visible={cameraOpen}
+        animationType="fade"
+        presentationStyle="fullScreen"
+        statusBarTranslucent
+        supportedOrientations={['portrait']}
+        onRequestClose={closeCamera}>
+        <RearCameraPreview
+          connectionLabel={connectionLabel}
+          capturePhase={capturePhase}
+          missedNotice={videoNotice}
+          onClose={closeCamera}
+          onRecordingActiveChange={onRecordingActiveChange}
+        />
+      </Modal>
     </ThemedView>
   );
 }
