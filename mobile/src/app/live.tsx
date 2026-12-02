@@ -3,7 +3,7 @@ import { File, Paths } from 'expo-file-system';
 import { isAvailableAsync, shareAsync } from 'expo-sharing';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Modal, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { VIDEO_MISSED_BEFORE_CAMERA } from '@/camera/previewStatus';
 import { isVideoRecorderReady, startVideoRecording, stopVideoRecording, subscribeVideoRecorder } from '@/camera/videoRecordingRegistry';
@@ -12,7 +12,8 @@ import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
 import { connectRelay } from '@/telemetry/connectRelay';
-import { formatCapture } from '@/telemetry/relayStream';
+import { parseTelemetry } from '@/telemetry/parseTelemetry';
+import { formatCapture, type ReceivedTelemetry } from '@/telemetry/relayStream';
 import type { FootPeakTelemetry, StatsTelemetry } from '@/telemetry/types';
 import {
   applyTelemetryBatch,
@@ -61,6 +62,7 @@ function Reading({ label, load }: { label: string; load?: number }) {
 }
 
 export default function LiveTestScreen() {
+  const insets = useSafeAreaInsets();
   const [status, setStatus] = useState('Connect to the Freenove to receive live readings.');
   const [link, setLink] = useState<'idle' | 'connecting' | 'connected' | 'closing'>('idle');
   const [stats, setStats] = useState<StatsTelemetry>();
@@ -212,6 +214,28 @@ export default function LiveTestScreen() {
     }
   }
 
+  function ingestRecords(records: ReceivedTelemetry[]) {
+    for (const { message } of records) {
+      if (message.type === 'stats') {
+        setStats(message);
+        setLink('connected');
+        setStatus('Receiving live data from the Freenove.');
+      } else if (message.type === 'foot_peak') {
+        setPeak(message.loads);
+      }
+    }
+    const previousCapture = recording.current;
+    const result = applyTelemetryBatch(previousCapture, records, createCaptureId);
+    recording.current = result.active;
+    videoSync.current.onTelemetry(previousCapture, result);
+    if (result.active) {
+      setSamples(result.active.rows.length);
+      setCapturePhase('recording');
+      setCaptureLabel('Recording workout from the monitor.');
+    }
+    queueFinished(result.finished);
+  }
+
   function connect() {
     if (connection.current) return;
     setLink('connecting');
@@ -219,28 +243,20 @@ export default function LiveTestScreen() {
     connection.current = connectRelay({
       onStatus: setStatus,
       onError: (message) => void disconnect(message),
-      onData(records) {
-        for (const { message } of records) {
-          if (message.type === 'stats') {
-            setStats(message);
-            setLink('connected');
-            setStatus('Receiving live data from the Freenove.');
-          } else if (message.type === 'foot_peak') {
-            setPeak(message.loads);
-          }
-        }
-        const previousCapture = recording.current;
-        const result = applyTelemetryBatch(previousCapture, records, createCaptureId);
-        recording.current = result.active;
-        videoSync.current.onTelemetry(previousCapture, result);
-        if (result.active) {
-          setSamples(result.active.rows.length);
-          setCapturePhase('recording');
-          setCaptureLabel('Recording workout from the monitor.');
-        }
-        queueFinished(result.finished);
-      },
+      onData: ingestRecords,
     });
+  }
+
+  function feedMockStats(running: boolean) {
+    const line = `stats,${running ? '1' : '0'},0.0,0.0,0.0,0.0,0,0.0,0.0`;
+    const parsed = parseTelemetry(line);
+    if (!parsed.ok) return;
+    ingestRecords([{
+      receivedAtMs: Date.now(),
+      elapsedMs: performance.now(),
+      line,
+      message: parsed.message,
+    }]);
   }
 
   async function shareCapture() {
@@ -282,6 +298,16 @@ export default function LiveTestScreen() {
             <ThemedText themeColor="textSecondary">{captureLabel}</ThemedText>
           )}
           {videoNotice && <ThemedText>{videoNotice}</ThemedText>}
+          {__DEV__ && (
+            <ThemedView type="backgroundElement" style={styles.panel}>
+              <ThemedText type="smallBold">Development test controls</ThemedText>
+              <ThemedText themeColor="textSecondary">
+                Sends a mock PERG stats line through the normal capture path. Open the camera first, then press START, to record. These buttons are not in production builds.
+              </ThemedText>
+              <Action label="START" onPress={() => feedMockStats(true)} />
+              <Action label="STOP" onPress={() => feedMockStats(false)} />
+            </ThemedView>
+          )}
           {canUseBluetooth && (
             <Action
               label={link === 'idle' ? 'Connect to Freenove' : link === 'connecting' ? 'Cancel connection' : 'Disconnect'}
@@ -326,13 +352,33 @@ export default function LiveTestScreen() {
         statusBarTranslucent
         supportedOrientations={['portrait']}
         onRequestClose={closeCamera}>
-        <RearCameraPreview
-          connectionLabel={connectionLabel}
-          capturePhase={capturePhase}
-          missedNotice={videoNotice}
-          onClose={closeCamera}
-          onRecordingActiveChange={onRecordingActiveChange}
-        />
+        <View style={styles.fill}>
+          <RearCameraPreview
+            connectionLabel={connectionLabel}
+            capturePhase={capturePhase}
+            missedNotice={videoNotice}
+            onClose={closeCamera}
+            onRecordingActiveChange={onRecordingActiveChange}
+          />
+          {__DEV__ && (
+            <View style={[styles.devOverlay, { top: insets.top + Spacing.three }]}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Simulate workout start"
+                onPress={() => feedMockStats(true)}
+                style={({ pressed }) => [styles.devButton, pressed && styles.devButtonPressed]}>
+                <ThemedText type="smallBold" style={styles.devButtonLabel}>START</ThemedText>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Simulate workout stop"
+                onPress={() => feedMockStats(false)}
+                style={({ pressed }) => [styles.devButton, pressed && styles.devButtonPressed]}>
+                <ThemedText type="smallBold" style={styles.devButtonLabel}>STOP</ThemedText>
+              </Pressable>
+            </View>
+          )}
+        </View>
       </Modal>
     </ThemedView>
   );
@@ -346,4 +392,21 @@ const styles = StyleSheet.create({
   action: { borderRadius: Spacing.three, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
   panel: { padding: Spacing.three, borderRadius: Spacing.three, gap: Spacing.two },
   reading: { flexDirection: 'row', justifyContent: 'space-between', gap: Spacing.two },
+  devOverlay: {
+    position: 'absolute',
+    right: Spacing.three,
+    zIndex: 3,
+    flexDirection: 'row',
+    gap: Spacing.two,
+  },
+  devButton: {
+    minHeight: 44,
+    paddingHorizontal: Spacing.three,
+    borderRadius: Spacing.two,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(0, 0, 0, 0.55)',
+  },
+  devButtonPressed: { opacity: 0.7 },
+  devButtonLabel: { color: '#FFFFFF' },
 });
