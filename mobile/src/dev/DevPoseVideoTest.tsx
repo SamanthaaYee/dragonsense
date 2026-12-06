@@ -10,9 +10,18 @@ import { useTheme } from '@/hooks/use-theme';
 import { getPoseDetection, type PoseProcessingResult } from '../../modules/pose-landmarker/src/index.ts';
 
 /**
- * Temporary iOS development test. Delete this file and the one line that renders
- * it from the Live Test screen when pose processing has been checked on device.
+ * Temporary development test for iOS and Android. Delete this file and the one
+ * line that renders it from the Live Test screen when pose processing has been
+ * checked on device.
  */
+
+const canTestPoseVideo = Platform.OS === 'ios' || Platform.OS === 'android';
+
+function videoDocumentTypes(): string[] {
+  // public.mpeg-4 is the iOS file type for MP4. Android filters by MIME type.
+  if (Platform.OS === 'ios') return ['video/mp4', 'public.mpeg-4'];
+  return ['video/mp4'];
+}
 
 type PoseTestState =
   | { status: 'idle' }
@@ -51,13 +60,13 @@ export function DevPoseVideoTest() {
   const [state, setState] = useState<PoseTestState>({ status: 'idle' });
   const [shareError, setShareError] = useState('');
 
-  if (!__DEV__ || Platform.OS !== 'ios') return null;
+  if (!__DEV__ || !canTestPoseVideo) return null;
 
   async function testPoseDetection() {
     setShareError('');
     try {
       const picked = await DocumentPicker.getDocumentAsync({
-        type: ['video/mp4', 'public.mpeg-4'],
+        type: videoDocumentTypes(),
         copyToCacheDirectory: true,
         multiple: false,
       });
