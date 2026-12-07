@@ -1,16 +1,18 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { registerVideoRecording, startVideoRecording, stopVideoRecording } from './videoRecordingRegistry.ts';
+import { publishSavedVideo, registerVideoRecording, startVideoRecording, stopVideoRecording, subscribeSavedVideo } from './videoRecordingRegistry.ts';
 import type { SavedVideoRecording } from './types.ts';
 
 const saved: SavedVideoRecording = {
   uri: 'file:///Documents/videos/clip.mp4',
   filePath: '/Documents/videos/clip.mp4',
+  workoutId: 'workout-1',
   width: 1080,
   height: 1920,
   fps: 30,
   startedAtMs: 10,
+  recordingReadyAtMs: 12,
   stoppedAtMs: 20,
   durationMs: 10,
   finishReason: 'stopped',
@@ -42,5 +44,14 @@ describe('video recording registry', () => {
     assert.equal(await stopVideoRecording(), saved);
     unregister();
     await assertRejects(() => stopVideoRecording());
+  });
+
+  it('publishes a saved video once', () => {
+    const seen: string[] = [];
+    const unsubscribe = subscribeSavedVideo((video) => seen.push(video.workoutId));
+    publishSavedVideo(saved);
+    publishSavedVideo(saved);
+    unsubscribe();
+    assert.deepEqual(seen, ['workout-1']);
   });
 });

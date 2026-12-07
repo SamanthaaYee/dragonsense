@@ -9,6 +9,8 @@ type VideoRecordingControls = {
 
 let active: VideoRecordingControls | null = null;
 const readyListeners = new Set<() => void>();
+const savedListeners = new Set<(video: SavedVideoRecording) => void>();
+let publishedVideoPath: string | null = null;
 
 export function isVideoRecorderReady(): boolean {
   return active !== null;
@@ -38,4 +40,18 @@ export function startVideoRecording(workoutId?: string): Promise<void> {
 export function stopVideoRecording(): Promise<SavedVideoRecording> {
   if (!active) return Promise.reject(new Error(VIDEO_RECORDER_NOT_READY));
   return active.stop();
+}
+
+/** Notify listeners once per saved file. Recording start and stop are unchanged. */
+export function publishSavedVideo(video: SavedVideoRecording): void {
+  if (publishedVideoPath === video.filePath) return;
+  publishedVideoPath = video.filePath;
+  for (const listener of savedListeners) listener(video);
+}
+
+export function subscribeSavedVideo(listener: (video: SavedVideoRecording) => void): () => void {
+  savedListeners.add(listener);
+  return () => {
+    savedListeners.delete(listener);
+  };
 }

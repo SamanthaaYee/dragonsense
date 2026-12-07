@@ -50,7 +50,7 @@
     "ios": "expo start --ios",
     "web": "expo start --web",
     "lint": "expo lint",
-    "test": "node --test src/telemetry/**/*.test.ts src/csv/**/*.test.ts src/camera/**/*.test.ts",
+    "test": "node --test src/telemetry/**/*.test.ts src/csv/**/*.test.ts src/camera/**/*.test.ts src/pose/**/*.test.ts",
     "typecheck": "tsc --noEmit"
   },
   "private": true
