@@ -36,7 +36,9 @@ export type FormFeature = (typeof FORM_FEATURES)[number];
 
 export type FrameMeasurements = Record<FormFeature, number | null>;
 
-type Point = { x: number; y: number };
+export type ImagePoint = { x: number; y: number };
+
+type Point = ImagePoint;
 
 export function emptyMeasurements(): FrameMeasurements {
   return {
@@ -193,6 +195,19 @@ function handLine(leftWrist: Point | null, rightWrist: Point | null): number | n
   const deltaX = rightmost.x - leftmost.x;
   if (deltaX < 1) return null;
   return toDegrees(Math.atan2(rightmost.y - leftmost.y, deltaX));
+}
+
+/** Mean of the visible wrists, in pixels. One visible wrist is enough. */
+export function handMidpoint(
+  landmarks: readonly PoseLandmark[] | null,
+  width: number,
+  height: number,
+): ImagePoint | null {
+  if (!landmarks || width <= 0 || height <= 0) return null;
+  const wrists = [LEFT_WRIST, RIGHT_WRIST]
+    .map((index) => pixelPoint(landmarks, index, width, height))
+    .filter((point): point is Point => point !== null);
+  return wrists.length > 0 ? average(wrists) : null;
 }
 
 function pixelPoint(
