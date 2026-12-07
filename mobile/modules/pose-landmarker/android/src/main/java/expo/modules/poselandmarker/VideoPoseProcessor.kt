@@ -311,14 +311,18 @@ internal object VideoPoseProcessor {
       val sourceRow = row + offsetY
       for (col in 0 until width) {
         val sourceCol = col + offsetX
-        val y = yBuffer.get(sourceRow * yPlane.rowStride + sourceCol).toInt() and 0xFF
+        val ySample = yBuffer.get(sourceRow * yPlane.rowStride + sourceCol).toInt() and 0xFF
         val uvIndexU = (sourceRow / 2) * uPlane.rowStride + (sourceCol / 2) * uPlane.pixelStride
         val uvIndexV = (sourceRow / 2) * vPlane.rowStride + (sourceCol / 2) * vPlane.pixelStride
-        val u = (uBuffer.get(uvIndexU).toInt() and 0xFF) - 128
-        val v = (vBuffer.get(uvIndexV).toInt() and 0xFF) - 128
-        val r = (y + 1.402 * v).roundToInt().coerceIn(0, 255)
-        val g = (y - 0.344136 * u - 0.714136 * v).roundToInt().coerceIn(0, 255)
-        val b = (y + 1.772 * u).roundToInt().coerceIn(0, 255)
+        val uSample = uBuffer.get(uvIndexU).toInt() and 0xFF
+        val vSample = vBuffer.get(uvIndexV).toInt() and 0xFF
+        // Limited-range BT.709. The recorded videos are labeled that way.
+        val y = (ySample - 16) * 255.0 / 219.0
+        val u = (uSample - 128) * 255.0 / 224.0
+        val v = (vSample - 128) * 255.0 / 224.0
+        val r = (y + 1.5748 * v).roundToInt().coerceIn(0, 255)
+        val g = (y - 0.1873 * u - 0.4681 * v).roundToInt().coerceIn(0, 255)
+        val b = (y + 1.8556 * u).roundToInt().coerceIn(0, 255)
         pixels[row * width + col] = (0xFF shl 24) or (r shl 16) or (g shl 8) or b
       }
     }

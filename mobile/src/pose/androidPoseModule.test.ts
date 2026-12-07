@@ -58,6 +58,12 @@ describe('android pose module contract', () => {
     assert.match(processor, /presentationTimeUs/);
     assert.match(processor, /detectForVideo/);
     assert.match(processor, /RunningMode\.VIDEO/);
+    assert.match(processor, /\(ySample - 16\) \* 255\.0 \/ 219\.0/);
+    assert.match(processor, /1\.5748 \* v/);
+    assert.match(processor, /0\.1873 \* u - 0\.4681 \* v/);
+    assert.match(processor, /1\.8556 \* u/);
+    assert.doesNotMatch(processor, /EXPORT_DEBUG_FRAMES/);
+    assert.doesNotMatch(processor, /1\.402 \* v/);
     assert.match(processor, /bitmap\.recycle\(\)/);
     assert.match(processor, /pose\.ndjson/);
     assert.doesNotMatch(processor, /KEY_ROTATION/);
